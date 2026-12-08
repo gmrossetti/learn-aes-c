@@ -43,9 +43,7 @@ void add_round_key(uint8_t status[16], const uint8_t k[16])
 // TODO: implement inverse
 void sub_bytes(uint8_t status[16], int inverse)
 {
-    if (inverse) return;
-
-    const uint8_t *sbox = aes_box();
+    const uint8_t *sbox = inverse ? aes_box_inv() : aes_box();
 
     // Substitution Bytes
     for (int i=0; i<4; i++)
@@ -71,7 +69,7 @@ void lshift_word(uint8_t w[4], unsigned offset)
     memcpy(w, tmp, 4);
 }
 
-void shift_rows(uint8_t status[16])
+void shift_rows(uint8_t status[16], int inverse)
 {
     // Shift Rows
 
@@ -80,11 +78,13 @@ void shift_rows(uint8_t status[16])
     for (unsigned r=1; r<=3; r++)
     {
         uint8_t *row = &status[r * 4];
-        lshift_word(row, r);
+
+        unsigned offset = inverse ? 4 - r : r;
+        lshift_word(row, offset);
     }
 }
 
-void mix_cols(uint8_t status[16])
+void mix_cols(uint8_t status[16], int inverse)
 {
     // Mix Column
     static const uint8_t mix_col_mul_matrix[4][4] = {
@@ -93,6 +93,15 @@ void mix_cols(uint8_t status[16])
         {0x01, 0x01, 0x02, 0x03},
         {0x03, 0x01, 0x01, 0x02}
     };
+
+    static const uint8_t mix_col_mul_matrix_inv[4][4] = {
+        {0x0e, 0x0b, 0x0d, 0x09},
+        {0x09, 0x0e, 0x0b, 0x0d},
+        {0x0d, 0x09, 0x0e, 0x0b},
+        {0x0b, 0x0d, 0x09, 0x0e}
+    };
+
+    const uint8_t (*mul_matrix)[4] = inverse ? mix_col_mul_matrix_inv : mix_col_mul_matrix;
 
     uint8_t new_status[4 * 4];
     for (unsigned int i = 0; i < 4; i++)
@@ -103,7 +112,7 @@ void mix_cols(uint8_t status[16])
 
             for (unsigned int k = 0; k < 4; k++)
             {
-                uint8_t res = gf_mul(mix_col_mul_matrix[i][k], status[k * 4 + j]);
+                uint8_t res = gf_mul(mul_matrix[i][k], status[k * 4 + j]);
                 acc ^= res;
             }
 
@@ -132,14 +141,34 @@ void round_encrypt(uint8_t status[], const uint8_t k[16], const enum AES_ROUND_T
 
     sub_bytes(status, false);
 
-    shift_rows(status);
+    shift_rows(status, false);
 
     if (round_type != AES_ROUND_LAST)
     {
-        mix_cols(status);
+        mix_cols(status, false);
     }
 
     add_round_key(status, k);
+}
+
+void round_decrypt(uint8_t status[], const uint8_t k[16], const enum AES_ROUND_TYPE round_type)
+{
+    if (round_type == AES_ROUND_FIRST)
+    {
+        add_round_key(status, k);
+        return;
+    }
+
+    add_round_key(status, k);
+    
+    if (round_type != AES_ROUND_LAST)
+    {
+        mix_cols(status, true);
+    }
+    
+    shift_rows(status, true);
+    
+    sub_bytes(status, true);
 }
 
 void encrypt(const uint8_t k[16], const size_t k_len, const uint8_t message[16], uint8_t ciphertext[16])
@@ -171,5 +200,37 @@ void encrypt(const uint8_t k[16], const size_t k_len, const uint8_t message[16],
     for (int i=0; i<16; i++)
     {
         ciphertext[i] = status[(i % 4) * 4 + (i / 4)];
+    }
+}
+
+void decrypt(const uint8_t k[16], const size_t k_len, const uint8_t ciphertext[16], uint8_t message[16])
+{
+    const size_t N_ROWS = 11;
+    const size_t N_COLS = 16;
+
+    uint8_t kr[N_ROWS * N_COLS];
+    generate_round_keys(k, k_len, kr, N_ROWS, N_COLS);
+
+    // State matrix
+    uint8_t status[4 * 4];
+
+    // State matrix: Initial status (ciphertext displaced)
+    for (int i=0; i<16; i++)
+    {
+        status[(i % 4) * 4 + (i / 4)] = ciphertext[i];
+    }
+
+    round_decrypt(status, &kr[10 * N_COLS], AES_ROUND_LAST);
+
+    for (int i=9; i>=1; i--)
+    {
+        round_decrypt(status, &kr[i * N_COLS], AES_ROUND_INTERMEDIATE);
+    }
+
+    round_decrypt(status, &kr[0 * N_COLS], AES_ROUND_FIRST);
+
+    for (int i=0; i<16; i++)
+    {
+        message[i] = status[(i % 4) * 4 + (i / 4)];
     }
 }
