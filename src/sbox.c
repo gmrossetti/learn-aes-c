@@ -38,3 +38,25 @@ const uint8_t *aes_box()
 	initialized = true;
 	return sbox;
 }
+
+const uint8_t *aes_box_inv()
+{
+	static uint8_t sbox_inv[256];
+    static bool initialized = false;
+
+    if (initialized)
+	{
+		return sbox_inv;
+	}
+
+	const uint8_t *sbox = aes_box();
+
+	for (int i = 0; i < 256; i++)
+	{
+		const uint8_t y = sbox[i];
+		sbox_inv[y] = i;
+	}
+
+	initialized = true;
+	return sbox_inv;
+}
