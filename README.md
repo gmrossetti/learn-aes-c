@@ -61,6 +61,12 @@ Both `<key>` and `<message>` must be exactly **16 bytes**. Use quotes if they co
 ./aes 'Thats my Kung Fu' 'Two One Nine Two'
 ```
 
+Or in hexadecimal:
+
+```sh
+./aes 0x5468617473206D79204B756E67204675 0x54776F204F6E65204E696E652054776F
+```
+
 For this input the expected ciphertext is `0x29C3505F571420F6402299B31A02D73A`.
 
 ## Known limitations
