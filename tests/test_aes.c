@@ -1,6 +1,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include "aes.h"
+#include "test_vectors.h"
 
 static void test_encrypt_decrypt(void)
 {
@@ -25,9 +26,37 @@ static void test_encrypt_decrypt(void)
     }
 }
 
+static void test_vectors(void)
+{
+    // tot test vectors: 2840
+    int failures = 0;
+    for (int i=0; i<568; i++)
+    {
+        aes128_test_vector test_vect = aes128_vectors[i];
+
+        uint8_t c[16];
+        encrypt(test_vect.key, sizeof(test_vect.key), test_vect.plaintext, c);
+
+        if (memcmp(test_vect.ciphertext, c, sizeof(c)) != 0)
+        {
+            fprintf(stderr, "Test vector %d failed:\n", i);
+            printf("%s: 0x", test_vect.name);
+            for (size_t j = 0; j < 16; j++)
+                printf("%02x", test_vect.plaintext[j]);
+            printf("\n");
+
+            failures++;
+        }
+    }
+
+    assert(failures == 0);
+}
+
 int main(void)
 {
     test_encrypt_decrypt();
+
+    test_vectors();
 
     printf("All tests passed!\n");
     return 0;
