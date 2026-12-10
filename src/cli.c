@@ -4,14 +4,41 @@
 #include <string.h>
 #include <stdio.h>
 #include <stdbool.h>
+#include <stdlib.h>
 
 static int parse_block(const char *name, const char *s, uint8_t out[16])
 {
     size_t len = strlen(s);
-    if (len != 16) {
-        fprintf(stderr, "Invalid %s: expected 16 bytes, got %zu\n", name, len);
+
+    const int is_hex = strncmp(s, "0x", 3) == 0 || strncmp(s, "0X", 3);
+
+    if (is_hex && len != 34) {
+        fprintf(stderr, "Invalid %s: expected 16 bytes, got %zu\n", name, (len - 2) / 2);
         return -1;
     }
+    
+    if (!is_hex && len != 16) {
+        fprintf(stderr, "Invalid %s: expected 16 chars, got %zu\n", name, len);
+        return -1;
+    }
+
+    if (is_hex)
+    {
+        for (size_t i=2; i<len; i+=2)
+        {
+            const uint8_t c1 = s[i];
+            const uint8_t c2 = s[i+1];
+
+            const char couple[] = {c1, c2, '\0'};
+            
+            uint8_t val = (uint8_t) strtoul(couple, NULL, 16);
+
+            out[(i / 2) - 1] = val;
+        }
+
+        return 0;
+    }
+
     memcpy(out, s, 16);
     return 0;
 }
